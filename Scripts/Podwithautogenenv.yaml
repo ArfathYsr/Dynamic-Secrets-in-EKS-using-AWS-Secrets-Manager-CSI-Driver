@@ -1,0 +1,46 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: app-auto-env
+spec:
+  serviceAccountName: app-sa
+
+  containers:
+  - name: app
+    image: busybox
+    command: ["sh", "-c", "sleep 3600"]
+    volumeMounts:
+    - name: app-env
+      mountPath: /app
+    - name: secrets-store
+      mountPath: /mnt/secrets
+
+  - name: env-updater
+    image: busybox
+    command:
+      - sh
+      - -c
+      - |
+        while true; do
+          rm -f /app/.env
+          for f in /mnt/secrets/DB_*; do
+            echo "$(basename $f)=$(cat $f)" >> /app/.env
+          done
+          sleep 5
+        done
+    volumeMounts:
+    - name: secrets-store
+      mountPath: /mnt/secrets
+    - name: app-env
+      mountPath: /app
+
+  volumes:
+  - name: secrets-store
+    csi:
+      driver: secrets-store.csi.k8s.io
+      readOnly: true
+      volumeAttributes:
+        secretProviderClass: postgres-secrets
+
+  - name: app-env
+    emptyDir: {}
